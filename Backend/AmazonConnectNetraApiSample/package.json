@@ -12,13 +12,17 @@
     "deploy": "cdk deploy --outputs-file ../shared/config.json",
     "postinstall": "cd lambda && npm install",
     "start": "npm run watch",
+    "test": "jest",
     "watch": "tsc -w",
     "destroy": "cdk destroy"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/node": "22.15.18",
     "aws-cdk": "^2.1015.0",
     "esbuild": "^0.25.4",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "~5.8.3"
   },
