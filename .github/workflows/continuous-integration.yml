@@ -1,0 +1,40 @@
+# This workflow does a clean install of the dependencies of each web sample and builds it.
+
+name: CI Workflow
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Web Samples
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      matrix:
+        node-version: [22.x]
+
+    steps:
+      - name: Checkout Package
+        uses: actions/checkout@v7
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Build CCP Web Calling Example
+        working-directory: Web/amazon-connect-ccp-web-calling-example
+        run: |
+          npm ci
+          npm run build
+      - name: Build Multi-User Web Calling Sample
+        working-directory: Web/amazon-connect-multi-user-web-calling-sample
+        run: |
+          npm ci
+          npm ci --prefix client
+          npm run client:build
