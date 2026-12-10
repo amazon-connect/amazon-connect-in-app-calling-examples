@@ -11,7 +11,8 @@ const multiUserUrl = 'http://127.0.0.1:8000';
 module.exports = defineConfig({
   testDir: './tests',
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // On CI the github reporter adds annotations for failed tests to the pull request.
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {
     browserName: 'chromium',
     launchOptions: {

@@ -1,7 +1,7 @@
 //  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 //  SPDX-License-Identifier: MIT-0
 
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 // Only the client is served for these tests. The API server of the sample is not running.
 test.describe('Multi-User Web Calling Sample', () => {
