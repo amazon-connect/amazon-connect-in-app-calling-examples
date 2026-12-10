@@ -1,4 +1,4 @@
-# This workflow does a clean install of the dependencies of each web sample and builds it.
+# This workflow builds each web sample and runs the integration tests against them.
 
 name: CI Workflow
 
@@ -11,22 +11,18 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build Web Samples
+  build-and-test:
+    name: Build and Test Web Samples
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
-    strategy:
-      matrix:
-        node-version: [22.x]
 
     steps:
       - name: Checkout Package
         uses: actions/checkout@v7
-      - name: Use Node.js ${{ matrix.node-version }}
+      - name: Use Node.js 22
         uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 22
       - name: Build CCP Web Calling Example
         working-directory: Web/amazon-connect-ccp-web-calling-example
         run: |
@@ -38,3 +34,16 @@ jobs:
           npm ci
           npm ci --prefix client
           npm run client:build
+      - name: Run Integration Tests
+        working-directory: integration
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Upload Playwright Report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: integration/playwright-report/
+          retention-days: 7
