@@ -19,10 +19,10 @@ jobs:
     steps:
       - name: Checkout Package
         uses: actions/checkout@v7
-      - name: Use Node.js 22
+      - name: Use Node.js LTS
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: lts/*
       - name: Build CCP Web Calling Example
         working-directory: Web/amazon-connect-ccp-web-calling-example
         run: |
