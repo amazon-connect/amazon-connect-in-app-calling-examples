@@ -1,4 +1,5 @@
 # This workflow builds each web sample and runs the integration tests against them.
+# The builds and the tests run as separate jobs in parallel.
 
 name: CI Workflow
 
@@ -11,8 +12,40 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    name: Build and Test Web Samples
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: CCP Web Calling Example
+            working-directory: Web/amazon-connect-ccp-web-calling-example
+            run: |
+              npm ci
+              npm run build
+          - name: Multi-User Web Calling Sample
+            working-directory: Web/amazon-connect-multi-user-web-calling-sample
+            run: |
+              npm ci
+              npm ci --prefix client
+              npm run client:build
+
+    steps:
+      - name: Checkout Package
+        uses: actions/checkout@v7
+      - name: Use Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build ${{ matrix.name }}
+        working-directory: ${{ matrix.working-directory }}
+        run: ${{ matrix.run }}
+
+  test:
+    name: Run Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -23,20 +56,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Build CCP Web Calling Example
-        working-directory: Web/amazon-connect-ccp-web-calling-example
-        run: |
-          npm ci
-          npm run build
-      - name: Build Multi-User Web Calling Sample
-        working-directory: Web/amazon-connect-multi-user-web-calling-sample
-        run: |
-          npm ci
-          npm ci --prefix client
-          npm run client:build
       - name: Run Integration Tests
         working-directory: integration
         run: |
           npm ci
+          npm run install:samples
           npx playwright install --with-deps chromium
           npm test
