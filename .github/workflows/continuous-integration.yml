@@ -1,0 +1,63 @@
+# This workflow builds each web sample and runs its integration tests.
+# Each sample has its own job, and the jobs run in parallel.
+
+name: CI Workflow
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and Test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: CCP Web Calling Example
+            sample: ccp
+            working-directory: Web/amazon-connect-ccp-web-calling-example
+            build: |
+              npm ci
+              npm run build
+          - name: Multi-User Web Calling Sample
+            sample: multi-user
+            working-directory: Web/amazon-connect-multi-user-web-calling-sample
+            build: |
+              npm ci
+              npm ci --prefix client
+              npm run client:build
+
+    steps:
+      - name: Checkout Package
+        uses: actions/checkout@v7
+      - name: Use Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build ${{ matrix.name }}
+        working-directory: ${{ matrix.working-directory }}
+        run: ${{ matrix.build }}
+      - name: Run Integration Tests
+        working-directory: integration
+        env:
+          SAMPLE: ${{ matrix.sample }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Upload Playwright Report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.sample }}
+          path: integration/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore

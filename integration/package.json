@@ -1,0 +1,17 @@
+{
+  "name": "integration-tests",
+  "version": "1.0.0",
+  "description": "Integration tests for the Amazon Connect in-app calling web samples",
+  "private": true,
+  "scripts": {
+    "install:samples": "npm ci --prefix ../Web/amazon-connect-ccp-web-calling-example && npm ci --prefix ../Web/amazon-connect-multi-user-web-calling-sample/client",
+    "test": "playwright test"
+  },
+  "license": "MIT-0",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
