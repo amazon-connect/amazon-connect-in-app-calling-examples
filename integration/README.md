@@ -26,9 +26,17 @@ npm test
 
 If a sample is already being served at its address, the tests use that server and leave it running. On CI (`CI` is set) they always start their own servers and fail if a port is taken.
 
-To run the tests of one sample, or to watch the browser:
+To start and test one sample only, set `SAMPLE` to `ccp` or `multi-user`. Then only that sample's dependencies have to be installed. To watch the browser, add `--headed`:
 
 ```plaintext
-npx playwright test --project=ccp
+SAMPLE=ccp npm test
 npx playwright test --headed
+```
+
+## Look at a failed CI run
+
+When a test fails in the CI workflow, the job uploads an HTML report with the error, a screenshot and a trace of the page. Download `playwright-report-ccp` or `playwright-report-multi-user` from the Artifacts section of the workflow run, unzip it, and open it:
+
+```plaintext
+npx playwright show-report <unzipped folder>
 ```

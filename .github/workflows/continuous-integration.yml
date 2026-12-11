@@ -1,5 +1,5 @@
-# This workflow builds each web sample and runs the integration tests against them.
-# The builds and the tests run as separate jobs in parallel.
+# This workflow builds each web sample and runs its integration tests.
+# Each sample has its own job, and the jobs run in parallel.
 
 name: CI Workflow
 
@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build ${{ matrix.name }}
+  build-and-test:
+    name: Build and Test ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -22,13 +22,15 @@ jobs:
       matrix:
         include:
           - name: CCP Web Calling Example
+            sample: ccp
             working-directory: Web/amazon-connect-ccp-web-calling-example
-            run: |
+            build: |
               npm ci
               npm run build
           - name: Multi-User Web Calling Sample
+            sample: multi-user
             working-directory: Web/amazon-connect-multi-user-web-calling-sample
-            run: |
+            build: |
               npm ci
               npm ci --prefix client
               npm run client:build
@@ -42,24 +44,20 @@ jobs:
           node-version: 24
       - name: Build ${{ matrix.name }}
         working-directory: ${{ matrix.working-directory }}
-        run: ${{ matrix.run }}
-
-  test:
-    name: Run Integration Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Checkout Package
-        uses: actions/checkout@v7
-      - name: Use Node.js 24
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+        run: ${{ matrix.build }}
       - name: Run Integration Tests
         working-directory: integration
+        env:
+          SAMPLE: ${{ matrix.sample }}
         run: |
           npm ci
-          npm run install:samples
           npx playwright install --with-deps chromium
           npm test
+      - name: Upload Playwright Report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.sample }}
+          path: integration/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
