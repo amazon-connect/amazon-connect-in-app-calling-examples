@@ -32,7 +32,7 @@ class ConnectStreamsCCP extends HTMLElement {
   }
 
   updateLabel() {
-    this.toggleCCPButton.innerHTML = this.isHidden ? 'Display' : 'Hide';
+    this.toggleCCPButton.innerHTML = this.isHidden ? 'Display' : 'Conceal';
   }
 
   async initConnectService() {
