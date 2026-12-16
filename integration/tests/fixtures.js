@@ -5,11 +5,13 @@ const base = require('@playwright/test');
 
 // Logs browser console warnings and errors, and fails the test on an uncaught page error.
 exports.test = base.test.extend({
+  // A project can set this to false to keep the console of the page out of the test output.
+  logBrowserConsole: [true, { option: true }],
   failOnPageErrors: [
-    async ({ page }, use) => {
+    async ({ page, logBrowserConsole }, use) => {
       const errors = [];
       page.on('console', (msg) => {
-        if (['error', 'warning'].includes(msg.type())) {
+        if (logBrowserConsole && ['error', 'warning'].includes(msg.type())) {
           console.log(`[browser:${msg.type()}] ${msg.text()}`);
         }
       });

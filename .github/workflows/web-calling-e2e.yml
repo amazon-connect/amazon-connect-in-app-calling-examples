@@ -1,0 +1,62 @@
+# This workflow runs the real-call test of the multi-user web sample.
+# It starts one web calling contact in the Amazon Connect instance of the repository settings.
+
+name: Web Calling E2E Workflow
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  id-token: write # Needed to request the OIDC token that is exchanged for AWS credentials
+  contents: read
+
+# A new push to a pull request stops the run of the previous push, so that it starts no further call.
+concurrency:
+  group: web-calling-e2e-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Test Multi-User Web Calling Sample E2E
+    # Secrets and the OIDC token are not available to pull requests from forks or from Dependabot,
+    # so the job is skipped for them.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Package
+        uses: actions/checkout@v7
+      - name: Use Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Multi-User Web Calling Sample
+        working-directory: Web/amazon-connect-multi-user-web-calling-sample
+        run: |
+          npm ci
+          npm ci --prefix client
+      - name: Install Integration Tests
+        working-directory: integration
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      # The role is assumed after all installs, so that no install script runs with AWS credentials.
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          role-session-name: web-calling-e2e
+          role-duration-seconds: 900
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      # No report or server log is uploaded, because both can hold the tokens of the call.
+      - name: Run E2E Test
+        working-directory: integration
+        env:
+          SAMPLE: multi-user-e2e
+          CONNECT_INSTANCE_ID: ${{ secrets.CONNECT_INSTANCE_ID }}
+          CONNECT_CONTACT_FLOW_ID: ${{ secrets.CONNECT_CONTACT_FLOW_ID }}
+        run: npm test
