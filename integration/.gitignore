@@ -1,3 +1,4 @@
 node_modules/
 test-results/
 playwright-report/
+multi-user-api-server.log

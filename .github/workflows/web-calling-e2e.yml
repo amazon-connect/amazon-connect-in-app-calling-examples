@@ -1,0 +1,69 @@
+# This workflow runs the real-call test of the web samples: two customers of the multi-user sample
+# and an agent in the CCP example. It starts one web calling contact in the Amazon Connect instance
+# of the repository settings and ends it again.
+
+name: Web Calling E2E Workflow
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  id-token: write # Needed to request the OIDC token that is exchanged for AWS credentials
+  contents: read
+
+jobs:
+  e2e:
+    name: Test Web Calling E2E
+    # Secrets and the OIDC token are not available to pull requests from forks or from Dependabot,
+    # so the job is skipped for them.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # All runs share one test agent, so only one run at a time can have a call. A run that has started
+    # is never cancelled, because that could leave its contact with the agent. The group is set on the
+    # job, so that a skipped run never joins it.
+    concurrency:
+      group: web-calling-e2e
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout Package
+        uses: actions/checkout@v7
+      - name: Use Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Web Samples
+        working-directory: Web
+        run: |
+          npm ci --prefix amazon-connect-ccp-web-calling-example
+          npm ci --prefix amazon-connect-multi-user-web-calling-sample
+          npm ci --prefix amazon-connect-multi-user-web-calling-sample/client
+      - name: Install Integration Tests
+        working-directory: integration
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      # The role is assumed after all installs, so that no install script runs with AWS credentials.
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          role-session-name: web-calling-e2e
+          role-duration-seconds: 900
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      # No report, screenshot or server log is uploaded, because they can hold the tokens of the call
+      # and the name of the agent.
+      - name: Run E2E Test
+        working-directory: integration
+        env:
+          SAMPLE: web-calling-e2e
+          CONNECT_INSTANCE_ID: ${{ secrets.CONNECT_INSTANCE_ID }}
+          CONNECT_CONTACT_FLOW_ID: ${{ secrets.CONNECT_CONTACT_FLOW_ID }}
+          CONNECT_CCP_URL: ${{ secrets.CONNECT_CCP_URL }}
+          CONNECT_AGENT_USERNAME: ${{ secrets.CONNECT_AGENT_USERNAME }}
+          CONNECT_AGENT_PASSWORD: ${{ secrets.CONNECT_AGENT_PASSWORD }}
+        run: npm test
