@@ -7,9 +7,17 @@ const base = require('@playwright/test');
 exports.test = base.test.extend({
   // A project can set this to false to keep the console of the page out of the test output.
   logBrowserConsole: [true, { option: true }],
-  failOnPageErrors: [
-    async ({ page, logBrowserConsole }, use) => {
-      const errors = [];
+  // Watches one page. A test calls this for every page that it opens itself, and can give
+  // the page a name, which is then put in front of its uncaught errors.
+  watchPage: async ({ logBrowserConsole }, use) => {
+    const errors = [];
+    const names = new Map();
+    await use((page, name) => {
+      const isWatched = names.has(page);
+      names.set(page, name || names.get(page));
+      if (isWatched) {
+        return;
+      }
       page.on('console', (msg) => {
         if (logBrowserConsole && ['error', 'warning'].includes(msg.type())) {
           console.log(`[browser:${msg.type()}] ${msg.text()}`);
@@ -17,10 +25,15 @@ exports.test = base.test.extend({
       });
       page.on('pageerror', (e) => {
         console.log(`[browser:pageerror] ${e.message}`);
-        errors.push(e.message);
+        errors.push(names.get(page) ? `${names.get(page)}: ${e.message}` : e.message);
       });
+    });
+    base.expect(errors, 'uncaught page errors').toEqual([]);
+  },
+  failOnPageErrors: [
+    async ({ page, watchPage }, use) => {
+      watchPage(page);
       await use();
-      base.expect(errors, 'uncaught page errors').toEqual([]);
     },
     { auto: true },
   ],

@@ -38,10 +38,18 @@ const samples = {
     testMatch: 'multi-user-web-calling.spec.js',
     servers: [multiUserServer],
   },
-  'multi-user-e2e': {
-    testMatch: 'multi-user-web-calling-e2e.spec.js',
-    servers: [multiUserServer, multiUserApiServer],
-    requiredEnv: ['AWS_REGION', 'CONNECT_INSTANCE_ID', 'CONNECT_CONTACT_FLOW_ID'],
+  'web-calling-e2e': {
+    testMatch: 'web-calling-e2e.spec.js',
+    // The CCP example plays the agent who answers the call.
+    servers: [multiUserServer, multiUserApiServer, ccpServer],
+    requiredEnv: [
+      'AWS_REGION',
+      'CONNECT_INSTANCE_ID',
+      'CONNECT_CONTACT_FLOW_ID',
+      'CONNECT_CCP_URL',
+      'CONNECT_AGENT_USERNAME',
+      'CONNECT_AGENT_PASSWORD',
+    ],
     // Runs after the servers have started and before the test.
     globalSetup: path.join(__dirname, 'wait-for-engagements-table.js'),
     // A trace of a real call holds the tokens of the call, so none is recorded.
@@ -59,6 +67,10 @@ if (selected && !samples[selected]) {
 // Run the entry that SAMPLE names, otherwise run every entry that has no requiredEnv.
 const names = selected ? [selected] : Object.keys(samples).filter((name) => !samples[name].requiredEnv);
 
+// The html report records every value that a test types, which includes the sign-in of the agent
+// in a real call, so it is only written for the samples that need no AWS account.
+const makesRealCall = names.some((name) => samples[name].requiredEnv);
+
 // If the entry is selected and a required variable is missing, the file stops with a message
 // listing the missing variables.
 const missingEnv = names.flatMap((name) => samples[name].requiredEnv || []).filter((name) => !process.env[name]);
@@ -71,8 +83,8 @@ module.exports = defineConfig({
   globalSetup: names.map((name) => samples[name].globalSetup).filter(Boolean),
   forbidOnly: !!process.env.CI,
   // On CI the github reporter adds annotations for failed tests to the pull request,
-  // and the html report is uploaded by the workflow when a test fails.
-  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
+  // and the html report is uploaded by the CI workflow when a test fails.
+  reporter: process.env.CI ? [['list'], ['github'], ...(makesRealCall ? [] : [['html', { open: 'never' }]])] : 'list',
   use: {
     browserName: 'chromium',
     launchOptions: {

@@ -9,7 +9,7 @@ These [Playwright](https://playwright.dev/) tests open the two web samples of th
 
 They check that each sample loads and that its page works before a call starts. They do not need an AWS account, an Amazon Connect instance, or any change to the samples' configuration.
 
-A separate test makes a real call and needs an AWS account. It only runs when you ask for it, see [Run the real-call test](#run-the-real-call-test).
+A separate test makes a real call between two customers and an agent, and needs an Amazon Connect instance. It only runs when you ask for it, see [Run the real-call test](#run-the-real-call-test).
 
 ## Run the tests
 
@@ -45,13 +45,33 @@ npx playwright show-report <unzipped folder>
 
 ## Run the real-call test
 
-`SAMPLE=multi-user-e2e` runs one more test, which is never part of the default run. It opens the multi-user sample as one customer and starts a real web calling contact in your Amazon Connect instance. Then it mutes and unmutes the microphone, starts and stops the camera, leaves, and opens the join page of the same engagement. Chromium uses a fake camera and microphone, and no agent has to answer.
+`SAMPLE=web-calling-e2e` runs one more test, which is never part of the default run. It makes a real web call in your Amazon Connect instance with three people, each in a browser of its own:
 
-The test starts the sample's API server on port 3000 with the AWS credentials of your shell. You need:
+1. An agent signs in to the CCP example and becomes available.
+2. The first customer creates an engagement in the multi-user sample. The CCP example accepts the contact for the agent.
+3. The second customer opens the join page of the engagement and joins.
+4. Everyone starts the camera. Each customer has to see the video and the name of the other customer and of the agent, and the agent has to see a customer.
+5. The agent shares the screen, and both customers have to see it.
+6. Both customers leave, and the agent ends the contact.
 
-- An Amazon Connect instance and a contact flow that accepts web calling contacts. Use a flow that does not send the contact to real agents.
-- AWS credentials in your shell, in any form the AWS SDK for JavaScript reads, with the permissions below. `dynamodb:CreateTable` is only used when the table does not exist yet.
-- The environment variables `AWS_REGION`, `CONNECT_INSTANCE_ID` and `CONNECT_CONTACT_FLOW_ID`. The run stops before it starts anything if one is missing.
+On the way the test also uses the camera preview, the camera list and background blur of the CCP example, and its microphone and video buttons.
+
+Chromium uses a fake camera, microphone and screen capture. The test starts the multi-user sample, its API server on port 3000 with the AWS credentials of your shell, and the CCP example.
+
+### Prepare the Amazon Connect instance
+
+Use an instance for tests, with a test agent that no person uses:
+
+- **Approved origin.** In the AWS console of Amazon Connect, open the instance, choose **Approved origins**, and add `http://localhost:5500`. The CCP example runs at that address.
+- **Queue and routing profile.** Create a queue for the test, and a routing profile that has the Voice channel and only this queue.
+- **Agent.** Create a user with a password that Amazon Connect manages, with this routing profile and a security profile that has **Contact Control Panel (CCP) - Access** and **Video calls - Access**, which the agent needs for video and for screen sharing. Sign in as the user once by hand, in case Amazon Connect asks for a new password.
+- **Contact flow.** Use a flow that sends the web calling contact to the test queue, and to no other queue.
+
+One agent takes one call at a time, so only one run can use the instance at a time.
+
+### Run it
+
+You need AWS credentials in your shell, in any form the AWS SDK for JavaScript reads, with the permissions below. `dynamodb:CreateTable` is only used when the table does not exist yet.
 
 ```json
 {
@@ -61,6 +81,14 @@ The test starts the sample's API server on port 3000 with the AWS credentials of
       "Effect": "Allow",
       "Action": "connect:StartWebRTCContact",
       "Resource": "arn:aws:connect:<region>:<account-id>:instance/<instance-id>/contact-flow/<contact-flow-id>"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["connect:DescribeContact", "connect:CreateParticipant"],
+      "Resource": [
+        "arn:aws:connect:<region>:<account-id>:instance/<instance-id>",
+        "arn:aws:connect:<region>:<account-id>:instance/<instance-id>/contact/*"
+      ]
     },
     {
       "Effect": "Allow",
@@ -77,23 +105,35 @@ The test starts the sample's API server on port 3000 with the AWS credentials of
 }
 ```
 
+Set these environment variables. The run stops before it starts anything if one is missing:
+
+| Variable | Value |
+| --- | --- |
+| `AWS_REGION` | Region of the instance |
+| `CONNECT_INSTANCE_ID` | ID of the instance |
+| `CONNECT_CONTACT_FLOW_ID` | ID of the contact flow |
+| `CONNECT_CCP_URL` | CCP address of the instance, which ends in `/ccp-v2/` |
+| `CONNECT_AGENT_USERNAME` | Sign-in name of the test agent |
+| `CONNECT_AGENT_PASSWORD` | Password of the test agent |
+
 ```plaintext
-export AWS_REGION=<region>
-export CONNECT_INSTANCE_ID=<instance-id>
-export CONNECT_CONTACT_FLOW_ID=<contact-flow-id>
 npm ci
+npm run install:samples
 npm ci --prefix ../Web/amazon-connect-multi-user-web-calling-sample
-npm ci --prefix ../Web/amazon-connect-multi-user-web-calling-sample/client
-SAMPLE=multi-user-e2e npm test
+npx playwright install chromium
+read -rs CONNECT_AGENT_PASSWORD && export CONNECT_AGENT_PASSWORD
+SAMPLE=web-calling-e2e npm test
 ```
 
-The API server prints the tokens of the call, so its output goes to `multi-user-api-server.log` in this folder and not to the console. Git ignores that file. Look there first when the call does not start. During the test the API server only accepts connections from your own machine, and no trace is recorded.
+`read -rs` takes the password without showing it or storing it in the history of the shell. The `-r` keeps a backslash in the password as it is. The test puts the CCP address into the CCP example while the browser loads it, so no file of the example changes.
+
+The API server prints the tokens of the call, so its output goes to `multi-user-api-server.log` in this folder and not to the console. Git ignores that file. Look there first when a call does not start. During the test the API server only accepts connections from your own machine, and no trace is recorded. After a failure, the screenshots in `test-results` can show the sign-in name of the agent.
 
 Each run leaves these behind in your account:
 
 - A DynamoDB table named `engagements` with on-demand billing, created by the API server the first time it starts. The test waits up to 60 seconds for the table to become active before it starts the call.
-- One item in that table, which holds the participant token of the call and has no expiry.
-- One web calling contact. The sample does not end the contact when the customer leaves, so your contact flow decides when it ends.
+- One item in that table, which holds the participant tokens of the call and has no expiry.
+- One ended contact in the contact records of the instance. The agent ends the contact at the end of the test, also after a failure where that is still possible, and goes offline.
 
 Delete the table when you no longer need it, unless you also run the sample by hand, which uses the same table:
 
@@ -103,14 +143,19 @@ aws dynamodb delete-table --table-name engagements --region <region>
 
 ### Set up the GitHub workflow
 
-`.github/workflows/web-calling-e2e.yml` runs this test on pull requests to `main`. It is skipped for pull requests from forks and from Dependabot, which get no secrets. It uploads no report, because a report of a real call can hold tokens. The repository needs these settings:
+`.github/workflows/web-calling-e2e.yml` runs this test on pull requests to `main`, one run at a time. It is skipped for pull requests from forks and from Dependabot, which get no secrets. It uploads no report, because a report of a real call can hold tokens. The repository needs these settings:
 
 | Name | Kind | Value |
 | --- | --- | --- |
 | `AWS_ROLE_TO_ASSUME` | secret | ARN of the IAM role below |
 | `CONNECT_INSTANCE_ID` | secret | ID of the Connect instance |
 | `CONNECT_CONTACT_FLOW_ID` | secret | ID of the contact flow |
+| `CONNECT_CCP_URL` | secret | CCP address of the instance |
+| `CONNECT_AGENT_USERNAME` | secret | Sign-in name of the test agent |
+| `CONNECT_AGENT_PASSWORD` | secret | Password of the test agent |
 | `AWS_REGION` | variable | Region of the Connect instance |
+
+Give the test agent nothing but the two permissions above, because its password is stored as a secret.
 
 The workflow gets short-lived credentials through GitHub's OIDC provider, so no access key is stored. In the AWS account, add `token.actions.githubusercontent.com` as an IAM OIDC identity provider with the audience `sts.amazonaws.com`. Create the `engagements` table (partition key `engagement_id` of type String, on-demand billing). Then create a role with the policy above without `dynamodb:CreateTable`, and with this trust policy, which only lets pull request runs of this repository assume it:
 
